@@ -9,7 +9,9 @@ class T(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name)
     def tearDown(self): self.tmp.cleanup()
-    def test_eight_tools(self): self.assertEqual(len(mod.TOOLS), 8)
+    def test_seven_tools_no_muse(self):
+        self.assertEqual(len(mod.TOOLS), 7)
+        self.assertNotIn('muse', [t[0] for t in mod.TOOLS])
     def test_missing_repo(self):
         e = [x for x in mod.entries(self.root, {}) if x["name"]=="ai"][0]
         self.assertEqual(e["status"], "missing-repo")
@@ -37,7 +39,7 @@ class T(unittest.TestCase):
         env = {**os.environ, "TOOLS_ROOT": str(self.root), "NO_COLOR": "1"}
         out = subprocess.run([sys.executable, str(SRC), "--list"], capture_output=True, text=True, env=env)
         self.assertEqual(out.returncode, 0); self.assertNotIn("\033[", out.stdout)
-        self.assertIn("Muse CLI", out.stdout)
+        self.assertNotIn("Muse", out.stdout)
         out = subprocess.run([sys.executable, str(SRC), "--plain"], input="q\n", capture_output=True, text=True, env=env)
         self.assertEqual(out.returncode, 0)
     def test_non_tty_no_prompt(self):

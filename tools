@@ -3,7 +3,7 @@
 import argparse, json, os, shutil, subprocess, sys
 from pathlib import Path
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 # name, repo dir, label, hint, candidate commands (relative to repo unless absolute/PATH)
 TOOLS = [
  ("ai", "ai-launcher", "AI Launcher", "Qoder / OpenCode / Claude Code / Freebuff", [["./ai"]]),
@@ -13,7 +13,6 @@ TOOLS = [
  ("facebook", "facebook-downloader", "Facebook Downloader", "group/post media downloader", [["python3","fb_menu.py"],["./fb-dl.sh"],["python3","download.py"]]),
  ("capcut", "capcut-exporter", "CapCut Exporter", "export CapCut projects", [["python3","capcut-export"],["./capcut-export"],["python3","main.py"],["python3","capcut_exporter.py"]]),
  ("whatsapp", "whatsapp-media-scraper", "WhatsApp Media Scraper", "export WhatsApp media/chats", [["./scrape.sh"],["node","index.js"],["npm","start"]]),
- ("muse", "muse-cli", "Muse CLI", "terminal coding agent (OmniRoute)", [["muse"]]),
 ]
 
 def tools_root():
@@ -34,8 +33,6 @@ def resolve(tool, root=None, config=None):
     override = (config.get("commands") or {}).get(name)
     if override:
         return ("ok", cwd if cwd.exists() else root, list(override))
-    if name == "muse" and shutil.which("muse"):
-        return ("ok", cwd if cwd.exists() else Path.cwd(), ["muse"])
     if not cwd.exists():
         return ("missing-repo", cwd, None)
     for argv in cands:

@@ -3,7 +3,7 @@
 `tools` — one Catppuccin menu for Ionut's terminal tools in `~/tools`:
 
 ai-launcher · spotify-youtube-downloader · process-video · jd2-1fichier-pkg-fix ·
-facebook-downloader · capcut-exporter · whatsapp-media-scraper · muse-cli
+facebook-downloader · capcut-exporter · whatsapp-media-scraper
 
 ## Install
 ```bash
@@ -15,7 +15,7 @@ tools
 ```bash
 tools              # keyboard menu: arrows/jk, 1-9, / filter, ? help, esc/q quit
 tools --list       # status + detected command per tool
-tools muse         # launch directly (ai|spotify|video|jd2|facebook|capcut|whatsapp|muse)
+tools ai           # launch directly (ai|spotify|video|jd2|facebook|capcut|whatsapp)
 tools --plain      # numbered menu (SSH/screen reader)
 tools --dry-run ai # print command instead of launching
 ```
