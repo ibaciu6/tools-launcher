@@ -17,6 +17,19 @@ class T(unittest.TestCase):
         d = self.root/"facebook-downloader"; d.mkdir(); (d/"fb_menu.py").write_text("")
         e = [x for x in mod.entries(self.root, {}) if x["name"]=="facebook"][0]
         self.assertEqual((e["status"], e["argv"]), ("ok", ["python3","fb_menu.py"]))
+    def test_detect_video_and_capcut(self):
+        d = self.root/"process-video"; d.mkdir(); (d/"video_tool.py").write_text("")
+        e = [x for x in mod.entries(self.root, {}) if x["name"]=="video"][0]
+        self.assertEqual((e["status"], e["argv"]), ("ok", ["python3","video_tool.py"]))
+        d = self.root/"capcut-exporter"; d.mkdir(); (d/"capcut-export").write_text("")
+        e = [x for x in mod.entries(self.root, {}) if x["name"]=="capcut"][0]
+        self.assertEqual((e["status"], e["argv"]), ("ok", ["python3","capcut-export"]))
+    def test_jd2_missing_runtime(self):
+        import unittest.mock as mock
+        d = self.root/"jd2-1fichier-pkg-fix"/"scripts"; d.mkdir(parents=True); (d/"JD2Fix-Menu.ps1").write_text("")
+        with mock.patch.object(mod.shutil, "which", return_value=None):
+            e = [x for x in mod.entries(self.root, {}) if x["name"]=="jd2"][0]
+        self.assertEqual(e["status"], "missing-runtime")
     def test_config_override(self):
         e = [x for x in mod.entries(self.root, {"commands":{"jd2":["menu.cmd"]}}) if x["name"]=="jd2"][0]
         self.assertEqual(e["argv"], ["menu.cmd"])
