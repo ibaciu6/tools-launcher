@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""tools — launcher for Ionut's terminal tools. Stdlib only."""
+import argparse, json, os, shutil, subprocess, sys
+from pathlib import Path
+
+VERSION = "0.1.0"
+# name, repo dir, label, hint, candidate commands (relative to repo unless absolute/PATH)
+TOOLS = [
+ ("ai", "ai-launcher", "AI Launcher", "Qoder / OpenCode / Claude Code / Freebuff", [["./ai"]]),
+ ("spotify", "spotify-youtube-downloader", "Spotify/YouTube Downloader", "download tracks & videos", [["python3","main.py"],["python3","app.py"],["python3","downloader.py"],["./run.sh"],["./start.sh"]]),
+ ("video", "process-video", "Process Video", "video & subtitle processing", [["python3","process_video.py"],["python3","main.py"],["python3","process-video.py"],["./run.sh"]]),
+ ("jd2", "jd2-1fichier-pkg-fix", "JD2 1fichier Fix", "JDownloader package/password fix (Windows menu)", [["pwsh","-File","scripts/JD2Fix-Menu.ps1"],["powershell","-File","scripts/JD2Fix-Menu.ps1"]]),
+ ("facebook", "facebook-downloader", "Facebook Downloader", "group/post media downloader", [["python3","fb_menu.py"],["./fb-dl.sh"],["python3","download.py"]]),
+ ("capcut", "capcut-exporter", "CapCut Exporter", "export CapCut projects", [["python3","main.py"],["python3","capcut_exporter.py"],["python3","exporter.py"],["./run.sh"]]),
+ ("whatsapp", "whatsapp-media-scraper", "WhatsApp Media Scraper", "export WhatsApp media/chats", [["./scrape.sh"],["node","index.js"],["npm","start"]]),
+ ("muse", "muse-cli", "Muse CLI", "terminal coding agent (OmniRoute)", [["muse"]]),
+]
+
+def tools_root():
+    return Path(os.environ.get("TOOLS_ROOT", "~/tools")).expanduser()
+
+def load_config():
+    p = Path(os.environ.get("TOOLS_LAUNCHER_CONFIG", "~/.config/tools-launcher/config.json")).expanduser()
+    try:
+        return json.loads(p.read_text()) if p.exists() else {}
+    except Exception:
+        return {}
+
+def resolve(tool, root=None, config=None):
+    """Return (status, cwd, argv) status: ok|missing-repo|missing-entry"""
+    name, repo, label, hint, cands = tool
+    root = root or tools_root(); config = config if config is not None else load_config()
+    cwd = root / repo
+    override = (config.get("commands") or {}).get(name)
+    if override:
+        return ("ok", cwd if cwd.exists() else root, list(override))
+    if name == "muse" and shutil.which("muse"):
+        return ("ok", cwd if cwd.exists() else Path.cwd(), ["muse"])
+    if not cwd.exists():
+        return ("missing-repo", cwd, None)
+    for argv in cands:
+        prog = argv[0]
+        if prog.startswith("./"):
+            if (cwd / prog[2:]).exists(): return ("ok", cwd, argv)
+        elif prog in ("python3", "node", "npm"):
+            if len(argv) > 1 and not argv[1].startswith("-") and (cwd / argv[1]).exists() and shutil.which(prog):
+                return ("ok", cwd, argv)
+            if prog == "npm" and (cwd / "package.json").exists() and shutil.which("npm"):
+                return ("ok", cwd, argv)
+        elif shutil.which(prog):
+            # pwsh/powershell script must exist
+            script = next((a for a in argv if a.endswith(".ps1")), None)
+            if script is None or (cwd / script).exists(): return ("ok", cwd, argv)
+    return ("missing-entry", cwd, None)
+
+def entries(root=None, config=None):
+    out = []
+    for t in TOOLS:
+        status, cwd, argv = resolve(t, root, config)
+        out.append({"name": t[0], "repo": t[1], "label": t[2], "hint": t[3],
+                    "status": status, "cwd": str(cwd), "argv": argv})
+    return out
+
+def use_color(stream):
+    return stream.isatty() and "NO_COLOR" not in os.environ and os.environ.get("TERM") != "dumb"
+
+C = {"mauve":"\033[38;2;203;166;247m","text":"\033[38;2;205;214;244m","sub":"\033[38;2;166;173;200m",
+     "green":"\033[38;2;166;227;161m","yellow":"\033[38;2;249;226;175m","red":"\033[38;2;243;139;168m",
+     "surface":"\033[48;2;49;50;68m","bold":"\033[1m","reset":"\033[0m"}
+def paint(s, *styles, color=True):
+    return "".join(C[x] for x in styles) + s + C["reset"] if color else s
+
+def status_mark(e, color):
+    if e["status"] == "ok": return paint("✓" if color else "OK", "green", color=color)
+    if e["status"] == "missing-repo": return paint("✗ missing" if color else "x missing", "red", color=color)
+    return paint("! no entry" if color else "! no entry", "yellow", color=color)
+
+def print_list(es, color=False):
+    for i, e in enumerate(es, 1):
+        cmd = " ".join(e["argv"]) if e["argv"] else "-"
+        print(f"{i}. {e['label']} [{e['name']}] {status_mark(e,color)}  {cmd}  ({e['cwd']})")
+
+def launch(e, dry=False):
+    if e["status"] != "ok":
+        print(f"tools: {e['label']} unavailable ({e['status']}) at {e['cwd']}", file=sys.stderr)
+        print(f"  clone/fix it, or set commands.{e['name']} in ~/.config/tools-launcher/config.json", file=sys.stderr)
+        return 2
+    if dry:
+        print(f"cd {e['cwd']} && {' '.join(e['argv'])}"); return 0
+    try:
+        return subprocess.call(e["argv"], cwd=e["cwd"])
+    except FileNotFoundError:
+        print(f"tools: command not found: {e['argv'][0]}", file=sys.stderr); return 127
+    except KeyboardInterrupt:
+        return 130
+
+def plain_menu(es):
+    print_list(es)
+    try:
+        choice = input("Select number (q quit): ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print(); return None
+    if choice in ("q", "", "0"): return None
+    if choice.isdigit() and 1 <= int(choice) <= len(es): return es[int(choice)-1]
+    match = [e for e in es if e["name"] == choice]
+    return match[0] if match else None
+
+def raw_menu(es):
+    import termios, tty
+    color = use_color(sys.stderr)
+    sel, filt, filtering, help_on = 0, "", False, False
+    fd = sys.stdin.fileno(); old = termios.tcgetattr(fd)
+    def visible():
+        return [e for e in es if filt.lower() in (e["label"]+" "+e["name"]).lower()] or es
+    def draw():
+        vis = visible(); width = shutil.get_terminal_size().columns
+        lines = [paint("tools › Launch", "mauve", "bold", color=color) + paint(f"  ({len(vis)} tools)", "sub", color=color)]
+        if filtering: lines.append(paint(f"filter: {filt}_", "yellow", color=color))
+        for i, e in enumerate(vis):
+            marker = "›" if i == sel else " "
+            row = f"{marker} {i+1}. {e['label']:<28} {e['name']:<10} {e['hint']}"
+            row = row[:width-14] if width > 40 else row[:width]
+            lines.append(paint(row, "surface", "bold", color=color) + " " + status_mark(e, color) if i == sel
+                         else paint(row, "text", color=color) + " " + status_mark(e, color))
+        if help_on:
+            lines += ["", "up/down j/k move · 1-9 jump · enter launch · / filter · ? help · esc/q quit",
+                      "Missing tools show ✗; fix path or config override. Ctrl-C exits."]
+        else:
+            lines.append(paint("up/down j/k move · 1-9 jump · enter launch · / filter · ? help · esc/q quit", "sub", color=color))
+        sys.stderr.write("\033[H\033[J" + "\r\n".join(lines) + "\r\n"); sys.stderr.flush()
+    try:
+        tty.setraw(fd); sys.stderr.write("\033[?25l")
+        while True:
+            draw(); vis = visible(); sel = min(sel, len(vis)-1)
+            ch = os.read(fd, 1).decode(errors="ignore")
+            if ch == "\x03": return None
+            if filtering:
+                if ch in ("\r", "\n", "\x1b"): filtering = False
+                elif ch in ("\x7f", "\x08"): filt = filt[:-1]; sel = 0
+                elif ch.isprintable(): filt += ch; sel = 0
+                continue
+            if ch == "\x1b":
+                import select
+                nxt = os.read(fd, 2).decode(errors="ignore") if select.select([fd], [], [], 0.05)[0] else ""
+                if nxt == "[A": sel = (sel - 1) % len(vis)
+                elif nxt == "[B": sel = (sel + 1) % len(vis)
+                elif nxt == "": return None
+                else: return None
+            elif ch in ("q",): return None
+            elif ch == "j": sel = (sel + 1) % len(vis)
+            elif ch == "k": sel = (sel - 1) % len(vis)
+            elif ch == "/": filtering = True
+            elif ch == "?": help_on = not help_on
+            elif ch.isdigit() and 1 <= int(ch) <= len(vis): sel = int(ch) - 1
+            elif ch in ("\r", "\n"): return vis[sel]
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+        sys.stderr.write("\033[?25h"); sys.stderr.flush()
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="tools", description="Launch Ionut's terminal tools from ~/tools")
+    p.add_argument("tool", nargs="?", help="launch directly by name: " + ", ".join(t[0] for t in TOOLS))
+    p.add_argument("--list", action="store_true", help="list tools, status and detected command")
+    p.add_argument("--plain", action="store_true", help="numbered menu, no raw keys/colour")
+    p.add_argument("--dry-run", action="store_true", help="print command instead of launching")
+    p.add_argument("--version", action="version", version=f"tools {VERSION}")
+    a = p.parse_args(argv)
+    es = entries()
+    if a.list:
+        print_list(es, color=use_color(sys.stdout)); return 0
+    if a.tool:
+        m = [e for e in es if e["name"] == a.tool or e["repo"] == a.tool]
+        if not m:
+            print(f"tools: unknown tool '{a.tool}'. Known: {', '.join(e['name'] for e in es)}", file=sys.stderr); return 2
+        return launch(m[0], dry=a.dry_run)
+    if a.plain or not (sys.stdin.isatty() and sys.stderr.isatty()) or os.environ.get("TERM") == "dumb":
+        if not sys.stdin.isatty() and not a.plain:
+            print("tools: not a TTY. Use: tools --list | tools <name> | tools --plain", file=sys.stderr); return 2
+        e = plain_menu(es)
+    else:
+        e = raw_menu(es)
+    return launch(e, dry=a.dry_run) if e else 0
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,7 @@
+# Changelog
+
+## 0.1.0 — 2026-12-20
+- Initial `tools` launcher: Catppuccin keyboard menu (arrows/jk, numbers,
+  `/` filter, `?` help, esc/q), `--list`/`--plain`/`--dry-run`, direct launch
+  by name, missing repo/entry detection, config command overrides,
+  NO_COLOR/TERM=dumb/non-TTY fallbacks, install symlink script.
