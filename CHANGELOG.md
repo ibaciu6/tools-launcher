@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.2 — 2026-12-20
+- Remove Muse CLI entry (muse-cli deleted); launcher now lists 7 tools.
+
 ## 0.1.1 — 2026-12-20
 - Fix entry detection: process-video (`run_video_tool.sh`/`video_tool.py`),
   capcut-exporter (`capcut-export`); jd2 shows `! needs pwsh` when its menu
