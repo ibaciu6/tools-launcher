@@ -3,15 +3,15 @@
 import argparse, json, os, shutil, subprocess, sys
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 # name, repo dir, label, hint, candidate commands (relative to repo unless absolute/PATH)
 TOOLS = [
  ("ai", "ai-launcher", "AI Launcher", "Qoder / OpenCode / Claude Code / Freebuff", [["./ai"]]),
  ("spotify", "spotify-youtube-downloader", "Spotify/YouTube Downloader", "download tracks & videos", [["python3","main.py"],["python3","app.py"],["python3","downloader.py"],["./run.sh"],["./start.sh"]]),
- ("video", "process-video", "Process Video", "video & subtitle processing", [["python3","process_video.py"],["python3","main.py"],["python3","process-video.py"],["./run.sh"]]),
+ ("video", "process-video", "Process Video", "video & subtitle processing", [["./run_video_tool.sh"],["python3","video_tool.py"],["python3","process_video.py"],["python3","main.py"]]),
  ("jd2", "jd2-1fichier-pkg-fix", "JD2 1fichier Fix", "JDownloader package/password fix (Windows menu)", [["pwsh","-File","scripts/JD2Fix-Menu.ps1"],["powershell","-File","scripts/JD2Fix-Menu.ps1"]]),
  ("facebook", "facebook-downloader", "Facebook Downloader", "group/post media downloader", [["python3","fb_menu.py"],["./fb-dl.sh"],["python3","download.py"]]),
- ("capcut", "capcut-exporter", "CapCut Exporter", "export CapCut projects", [["python3","main.py"],["python3","capcut_exporter.py"],["python3","exporter.py"],["./run.sh"]]),
+ ("capcut", "capcut-exporter", "CapCut Exporter", "export CapCut projects", [["python3","capcut-export"],["./capcut-export"],["python3","main.py"],["python3","capcut_exporter.py"]]),
  ("whatsapp", "whatsapp-media-scraper", "WhatsApp Media Scraper", "export WhatsApp media/chats", [["./scrape.sh"],["node","index.js"],["npm","start"]]),
  ("muse", "muse-cli", "Muse CLI", "terminal coding agent (OmniRoute)", [["muse"]]),
 ]
@@ -51,6 +51,11 @@ def resolve(tool, root=None, config=None):
             # pwsh/powershell script must exist
             script = next((a for a in argv if a.endswith(".ps1")), None)
             if script is None or (cwd / script).exists(): return ("ok", cwd, argv)
+    # Entry script exists but runtime (pwsh/powershell) not installed
+    for argv in cands:
+        script = next((a for a in argv if a.endswith(".ps1")), None)
+        if script and (cwd / script).exists() and not shutil.which(argv[0]):
+            return ("missing-runtime", cwd, argv)
     return ("missing-entry", cwd, None)
 
 def entries(root=None, config=None):
@@ -73,7 +78,8 @@ def paint(s, *styles, color=True):
 def status_mark(e, color):
     if e["status"] == "ok": return paint("✓" if color else "OK", "green", color=color)
     if e["status"] == "missing-repo": return paint("✗ missing" if color else "x missing", "red", color=color)
-    return paint("! no entry" if color else "! no entry", "yellow", color=color)
+    if e["status"] == "missing-runtime": return paint("! needs pwsh", "yellow", color=color)
+    return paint("! no entry", "yellow", color=color)
 
 def print_list(es, color=False):
     for i, e in enumerate(es, 1):
@@ -83,7 +89,10 @@ def print_list(es, color=False):
 def launch(e, dry=False):
     if e["status"] != "ok":
         print(f"tools: {e['label']} unavailable ({e['status']}) at {e['cwd']}", file=sys.stderr)
-        print(f"  clone/fix it, or set commands.{e['name']} in ~/.config/tools-launcher/config.json", file=sys.stderr)
+        if e["status"] == "missing-runtime":
+            print("  entry found but PowerShell not installed: install pwsh, or run menu.cmd on Windows", file=sys.stderr)
+        else:
+            print(f"  clone/fix it, or set commands.{e['name']} in ~/.config/tools-launcher/config.json", file=sys.stderr)
         return 2
     if dry:
         print(f"cd {e['cwd']} && {' '.join(e['argv'])}"); return 0
